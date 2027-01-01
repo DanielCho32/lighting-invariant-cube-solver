@@ -258,12 +258,29 @@ def main() -> None:
 
     model = StickerColorMLP.load_checkpoint(args.checkpoint)
     neutral_scans = load_dataset(args.data_dir, lightings=["neutral"], cube_ids=["cube_a"])
+    warm_scans = load_dataset(args.data_dir, lightings=["warm"], cube_ids=["cube_a"])
     dim_scans = load_dataset(args.data_dir, lightings=["dim"], cube_ids=["cube_a"])
+    glare_scans = load_dataset(args.data_dir, lightings=["glare"], cube_ids=["cube_a"])
 
-    if not neutral_scans or not dim_scans:
-        raise SystemExit("Need at least 1 neutral and 1 dim scan in data/.")
+    if not neutral_scans or not dim_scans or not warm_scans or not glare_scans:
+        raise SystemExit("Need neutral, warm, dim, and glare scans in data/.")
 
-    # Pick flagship neutral scan (clean 54/54, GAN logo clearly visible on White)
+    def pick_best_repaired(scans: list[CubeScanSample], min_repairs: int = 1) -> CubeScanSample:
+        """Pick the scan with the most auto-repaired stickers (exact GT match!) for strongest showcase."""
+        best = scans[0]
+        best_rep = -1
+        for s in scans:
+            dec = decode_cube_state(model.predict_proba(s.rgb_medians))
+            if s.labels is None:
+                continue
+            gt = "".join(FACE_ORDER[int(i)] for i in s.labels)
+            if dec.best_state.facelets == gt and len(dec.repaired_indices) >= min_repairs:
+                if len(dec.repaired_indices) > best_rep:
+                    best_rep = len(dec.repaired_indices)
+                    best = s
+        return best
+
+    # Pick flagship neutral scan (clean 54/54, most flush, GAN logo clearly visible on White)
     best_neutral = neutral_scans[0]
     for s in neutral_scans:
         dec = decode_cube_state(model.predict_proba(s.rgb_medians))
@@ -273,15 +290,9 @@ def main() -> None:
                 best_neutral = s
                 break
 
-    # Pick flagship dim scan where raw MLP had >= 2 misread stickers that decoder auto-repaired!
-    best_dim = dim_scans[0]
-    for s in dim_scans:
-        dec = decode_cube_state(model.predict_proba(s.rgb_medians))
-        if len(dec.repaired_indices) >= 2 and s.labels is not None:
-            gt = "".join(FACE_ORDER[int(i)] for i in s.labels)
-            if dec.best_state.facelets == gt:
-                best_dim = s
-                break
+    best_warm = pick_best_repaired(warm_scans, min_repairs=2)
+    best_dim = pick_best_repaired(dim_scans, min_repairs=2)
+    best_glare = pick_best_repaired(glare_scans, min_repairs=2)
 
     public_img_dir = args.portfolio_dir / "public" / "demos" / "cube"
     exported = {
@@ -293,11 +304,27 @@ def main() -> None:
             model=model,
             public_img_dir=public_img_dir,
         ),
+        "warm": _export_single_scan(
+            best_warm,
+            preset_id="warm",
+            preset_label="Warm Lighting",
+            preset_subtitle="Zero-shot warm ambient tint · misread stickers auto-repaired by parity decoder",
+            model=model,
+            public_img_dir=public_img_dir,
+        ),
         "dim": _export_single_scan(
             best_dim,
             preset_id="dim",
             preset_label="Dim Lighting",
-            preset_subtitle="Zero-shot unseen dim room · 2 raw sticker misreads auto-repaired by parity decoder",
+            preset_subtitle="Zero-shot unseen dim room · raw sticker misreads auto-repaired by parity decoder",
+            model=model,
+            public_img_dir=public_img_dir,
+        ),
+        "glare": _export_single_scan(
+            best_glare,
+            preset_id="glare",
+            preset_label="Direct Glare",
+            preset_subtitle="Zero-shot blown-out specular glare · multiple washed-out stickers repaired by parity",
             model=model,
             public_img_dir=public_img_dir,
         ),
@@ -360,13 +387,13 @@ def main() -> None:
         "  stepStates: string[];\n"
         "  faces: Record<string, ExportedFace>;\n"
         "}\n\n"
-        f"export const CUBE_DEMO_SCANS: Record<\"normal\" | \"dim\", ExportedScanPreset> = {json.dumps(exported, indent=2)};\n"
+        f"export const CUBE_DEMO_SCANS: Record<\"normal\" | \"warm\" | \"dim\" | \"glare\", ExportedScanPreset> = {json.dumps(exported, indent=2)};\n"
     )
     out_ts.write_text(ts_content)
-    print(f"Exported Normal ({best_neutral.scan_id}) and Dim ({best_dim.scan_id}) to:")
-    print(f"  Images: {public_img_dir}")
-    print(f"  Data  : {out_ts}")
-    print(f"  Dim repaired stickers: {exported['dim']['repairedStickers']}")
+    print(f"Exported all 4 real lighting presets:")
+    for k in ("normal", "warm", "dim", "glare"):
+        e = exported[k]
+        print(f"  {k:6s} ({e['scanId']}): defaultFace={e['defaultFace']} repaired={e['repairedCount']} -> {e['repairedStickers']}")
 
 
 if __name__ == "__main__":

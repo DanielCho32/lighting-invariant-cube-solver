@@ -59,15 +59,15 @@ python -m cube_solver.eval.benchmark --data-dir data --retrain --include-synthet
 
 ## Benchmark Results (Zero-Shot Lighting Robustness)
 
-All models are trained **strictly on neutral-lighting scans** (`cube_a`, 15 scramble-labeled scans) with linear-RGB physics augmentations, then evaluated zero-shot on unseen real dim-room scans (10 scans) and synthetic warm/glare stress slices (25 scans each).
+All models are trained **strictly on neutral-lighting scans** (`cube_a`, 15 scramble-labeled scans) with linear-RGB physics augmentations, then evaluated **zero-shot** on 26 unseen real-world scans across warm lighting, dim rooms, and direct specular glare (**41 real scans total**).
 
-| Pipeline Stage | Real Neutral (15 scans) | Real Dim (10 scans, Zero-Shot) | Synth Warm 2500K | Synth Glare |
+| Pipeline Stage | Real Neutral (15) | Real Warm (7, Zero-Shot) | Real Dim (10, Zero-Shot) | Real Glare (9, Zero-Shot) |
 | :--- | :---: | :---: | :---: | :---: |
-| **Raw HSV** | 26.7% *(92.1% stk)* | 0.0% *(74.6% stk)* | 0.0% *(54.1% stk)* | 0.0% *(81.8% stk)* |
-| **White-Balance-Only MLP** | 93.3% *(99.9% stk)* | 0.0% *(86.2% stk)* | 8.0% *(91.6% stk)* | 0.0% *(82.7% stk)* |
-| **6-Center $\Delta E$ (Non-ML)** | 93.3% *(99.6% stk)* | 0.0% *(90.8% stk)* | 4.0% *(86.5% stk)* | 0.0% *(69.2% stk)* |
-| **6-Center MLP (Calibrated)** | 86.7% *(99.6% stk)* | 40.0% *(97.9% stk)* | 4.0% *(92.3% stk)* | 0.0% *(89.8% stk)* |
+| **Raw HSV** | 26.7% *(92.1% stk)* | 0.0% *(88.7% stk)* | 0.0% *(74.6% stk)* | 0.0% *(96.8% stk)* |
+| **White-Balance-Only MLP** | 93.3% *(99.9% stk)* | 0.0% *(95.5% stk)* | 0.0% *(86.2% stk)* | 33.3% *(94.7% stk)* |
+| **6-Center $\Delta E$ (Non-ML)** | 93.3% *(99.6% stk)* | 0.0% *(89.9% stk)* | 0.0% *(90.8% stk)* | 44.4% *(98.1% stk)* |
+| **6-Center MLP (Calibrated)** | 86.7% *(99.6% stk)* | 28.6% *(97.9% stk)* | 40.0% *(97.9% stk)* | 33.3% *(96.8% stk)* |
 | **+ Exact Cubie K-Best Decoder** | **100.0%** | **100.0%** | **100.0%** | **100.0%** |
-| **+ Active Rescanning Gate** | **0.0% err** *(0% rescan)* | **0.0% err** *(0% rescan)* | **0.0% err** *(36% rescan)* | **0.0% err** *(80% rescan)* |
+| **+ Active Rescanning Gate** | **0.0% err** *(0% rescan)* | **0.0% err** *(14% rescan)* | **0.0% err** *(0% rescan)* | **0.0% err** *(67% rescan)* |
 
-*Percentages report exact 54-sticker full-cube state recovery (and per-sticker non-center accuracy in parentheses). Real `warm`, `glare`, and cross-cube `cube_b` slices can be evaluated anytime with `python -m cube_solver.eval.benchmark --data-dir data --retrain`.*
+*Percentages report exact 54-sticker full-cube state recovery (and non-center per-sticker accuracy in parentheses). Under heavy direct glare (up to 97.5%–100% clipped white highlights blowing out 3–5 stickers per scan), the exact cubie K-best decoder recovered 100% of true states, while the active rescanning gate flagged high-confidence glare overrides rather than risking silent errors.*

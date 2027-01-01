@@ -144,11 +144,18 @@ def match_six_centers_to_faces(center_rgbs_6x3: np.ndarray) -> tuple[int, ...]:
 def estimate_tentative_center_face(center_rgb: np.ndarray) -> str:
     """Quick single-face tentative label (for live HUD feedback during free-order capture).
 
-    Normalizes brightness first and down-weights L* luminance so dim rooms do not
-    confuse dark White with Blue or dark Yellow with Green.
+    Normalizes brightness first, classifies low-saturation tiles as White (U) so
+    cool-lit White never gets confused with Blue, and down-weights L* luminance
+    so dim rooms do not confuse dark White/Yellow with Blue/Green.
     """
     c = center_rgb.astype(np.float32)
-    scale = 225.0 / max(float(c.max()), 1.0)
+    c_max = max(float(c.max()), 1.0)
+    c_min = float(c.min())
+    sat = (c_max - c_min) / c_max
+    if sat < 0.36:
+        return "U"
+
+    scale = 225.0 / c_max
     c_norm = np.clip(c * scale, 0.0, 255.0)
 
     padded = np.zeros((54, 3), dtype=np.float32)
