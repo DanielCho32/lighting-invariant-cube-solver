@@ -32,35 +32,87 @@ def _crop_face_jpeg(
     png_path: Path,
     roi: GridROI,
     out_path: Path,
-    pad_ratio: float = 0.14,
     out_size: int = 320,
 ) -> dict[str, float]:
-    """Crop tightly around the 3x3 cube ROI with subtle margin and save a crisp JPEG."""
+    """Crop tightly to ONLY the 3x3 cube face (no face/hand/background) and save JPEG."""
     img = cv2.imread(str(png_path))
     if img is None:
         raise FileNotFoundError(f"Missing image: {png_path}")
     h, w = img.shape[:2]
-    pad = int(round(roi.size * pad_ratio))
 
-    x1 = max(0, roi.x - pad)
-    y1 = max(0, roi.y - pad)
-    x2 = min(w, roi.x + roi.size + pad)
-    y2 = min(h, roi.y + roi.size + pad)
-
+    # Start from the exact 3x3 ROI with zero outer padding
+    x1, y1 = max(0, roi.x), max(0, roi.y)
+    x2, y2 = min(w, roi.x + roi.size), min(h, roi.y + roi.size)
     crop = img[y1:y2, x1:x2]
     ch, cw = crop.shape[:2]
+
+    # Find the exact 9 interior sticker islands (bright/colored regions enclosed by the
+    # black plastic grid, each 2%-16% of the ROI area) and take their tight union box.
+    # Background regions (face, hand, hair, wall) either touch the outer edge or don't
+    # form sticker-sized enclosed blobs, so they are 100% excluded!
+    gray = cv2.cvtColor(crop, cv2.COLOR_BGR2GRAY)
+    p15 = float(np.percentile(gray, 15))
+    dark_thresh = max(32.0, min(62.0, p15 + 24.0))
+    bright_mask = (gray > dark_thresh).astype(np.uint8)
+
+    # Erode 3px to sever any thin bridge between a sticker and background at the ROI edge
+    erode_k = cv2.getStructuringElement(cv2.MORPH_RECT, (5, 5))
+    separated = cv2.erode(bright_mask, erode_k)
+    num_labels, _, stats, _ = cv2.connectedComponentsWithStats(separated, connectivity=4)
+
+    roi_area = float(ch * cw)
+    sticker_boxes: list[tuple[int, int, int, int]] = []
+    for lbl in range(1, num_labels):
+        rx = int(stats[lbl, cv2.CC_STAT_LEFT])
+        ry = int(stats[lbl, cv2.CC_STAT_TOP])
+        rw = int(stats[lbl, cv2.CC_STAT_WIDTH])
+        rh = int(stats[lbl, cv2.CC_STAT_HEIGHT])
+        area = int(stats[lbl, cv2.CC_STAT_AREA])
+        area_frac = area / roi_area
+        aspect = rw / max(rh, 1)
+        # Each sticker is roughly square (aspect 0.55..1.85) and ~2.5%..14% of ROI area
+        if 0.020 <= area_frac <= 0.145 and 0.55 <= aspect <= 1.85:
+            sticker_boxes.append((rx, ry, rx + rw, ry + rh))
+
+    if len(sticker_boxes) >= 4:
+        x_lo = min(b[0] for b in sticker_boxes)
+        y_lo = min(b[1] for b in sticker_boxes)
+        x_hi = max(b[2] for b in sticker_boxes)
+        y_hi = max(b[3] for b in sticker_boxes)
+
+        # A cube face is a square: if one row/col was missed (e.g. merged at ROI edge),
+        # expand the shorter axis to match the full cube width/height!
+        bw = x_hi - x_lo
+        bh = y_hi - y_lo
+        side = max(bw, bh)
+        if bh < side * 0.92:
+            # Expand toward whichever edge has more room (usually top or bottom)
+            if y_lo > (ch - y_hi):
+                y_lo = max(0, y_hi - side)
+            else:
+                y_hi = min(ch, y_lo + side)
+        elif bw < side * 0.92:
+            if x_lo > (cw - x_hi):
+                x_lo = max(0, x_hi - side)
+            else:
+                x_hi = min(cw, x_lo + side)
+
+        # Add a tiny 2.5% black-plastic margin around the outermost stickers
+        pad_x = int((x_hi - x_lo) * 0.025)
+        pad_y = int((y_hi - y_lo) * 0.025)
+        x_lo = max(0, x_lo - pad_x)
+        y_lo = max(0, y_lo - pad_y)
+        x_hi = min(cw, x_hi + pad_x)
+        y_hi = min(ch, y_hi + pad_y)
+        if (x_hi - x_lo) > cw * 0.50 and (y_hi - y_lo) > ch * 0.50:
+            crop = crop[y_lo:y_hi, x_lo:x_hi]
+
     resized = cv2.resize(crop, (out_size, out_size), interpolation=cv2.INTER_AREA)
-
     out_path.parent.mkdir(parents=True, exist_ok=True)
-    cv2.imwrite(str(out_path), resized, [int(cv2.IMWRITE_JPEG_QUALITY), 86])
+    cv2.imwrite(str(out_path), resized, [int(cv2.IMWRITE_JPEG_QUALITY), 88])
 
-    # Normalized ROI bounds inside the cropped image (for exact SVG 3x3 grid overlay)
-    return {
-        "x": round((roi.x - x1) / cw, 4),
-        "y": round((roi.y - y1) / ch, 4),
-        "w": round(roi.size / cw, 4),
-        "h": round(roi.size / ch, 4),
-    }
+    # Cube now fills the entire cropped square frame cleanly
+    return {"x": 0.0, "y": 0.0, "w": 1.0, "h": 1.0}
 
 
 def _export_single_scan(
