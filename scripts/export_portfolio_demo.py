@@ -97,13 +97,13 @@ def _crop_face_jpeg(
             else:
                 x_hi = min(cw, x_lo + side)
 
-        # Add a tiny 2.5% black-plastic margin around the outermost stickers
-        pad_x = int((x_hi - x_lo) * 0.025)
-        pad_y = int((y_hi - y_lo) * 0.025)
-        x_lo = max(0, x_lo - pad_x)
-        y_lo = max(0, y_lo - pad_y)
-        x_hi = min(cw, x_hi + pad_x)
-        y_hi = min(ch, y_hi + pad_y)
+        # Inset 1% inside the outermost sticker union so ZERO finger/background ever peeks in
+        inset_x = int((x_hi - x_lo) * 0.01)
+        inset_y = int((y_hi - y_lo) * 0.01)
+        x_lo = min(cw - 10, x_lo + inset_x)
+        y_lo = min(ch - 10, y_lo + inset_y)
+        x_hi = max(x_lo + 10, x_hi - inset_x)
+        y_hi = max(y_lo + 10, y_hi - inset_y)
         if (x_hi - x_lo) > cw * 0.50 and (y_hi - y_lo) > ch * 0.50:
             crop = crop[y_lo:y_hi, x_lo:x_hi]
 
