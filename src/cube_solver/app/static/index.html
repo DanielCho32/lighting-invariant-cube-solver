@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Lighting-Invariant 3D Rubik's Cube Solver</title>
+  <link rel="stylesheet" href="/styles.css" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-icon"></div>
+      <div>
+        <h1>Lighting-Invariant Cube Solver</h1>
+        <p id="model-badge" class="subtitle">Connecting to local ML backend...</p>
+      </div>
+    </div>
+    <div class="top-actions">
+      <label class="toggle-pill">
+        <input type="checkbox" id="auto-capture-toggle" checked />
+        <span>Hands-Free Auto-Scan</span>
+      </label>
+      <button id="btn-reset" class="btn btn-ghost">Reset Scan</button>
+    </div>
+  </header>
+
+  <main class="layout">
+    <!-- Left Panel: Hands-Free Webcam Scanner -->
+    <section class="panel scanner-panel">
+      <div class="panel-header">
+        <h2>1. Scan All 6 Sides (Any Order)</h2>
+        <span id="scan-counter" class="badge">0 / 6 Scanned</span>
+      </div>
+
+      <div class="video-stage">
+        <video id="webcam" autoplay playsinline muted></video>
+        <canvas id="overlay-canvas"></canvas>
+        <div id="flash-overlay" class="flash-overlay"></div>
+        <div id="status-banner" class="status-banner">
+          Hold any cube face inside the grid and hold steady...
+        </div>
+      </div>
+
+      <div class="face-pills" id="face-pills">
+        <div class="face-pill" data-color="White"><span class="swatch swatch-W"></span>White</div>
+        <div class="face-pill" data-color="Red"><span class="swatch swatch-R"></span>Red</div>
+        <div class="face-pill" data-color="Green"><span class="swatch swatch-G"></span>Green</div>
+        <div class="face-pill" data-color="Yellow"><span class="swatch swatch-Y"></span>Yellow</div>
+        <div class="face-pill" data-color="Orange"><span class="swatch swatch-O"></span>Orange</div>
+        <div class="face-pill" data-color="Blue"><span class="swatch swatch-B"></span>Blue</div>
+      </div>
+
+      <div class="scanner-controls">
+        <button id="btn-manual-snap" class="btn btn-primary">Snap Face Manually</button>
+        <button id="btn-undo" class="btn btn-secondary" disabled>Undo Last</button>
+        <button id="btn-demo-cube" class="btn btn-ghost" title="Test 3D solver without webcam">Load Demo Cube</button>
+      </div>
+
+      <div id="diagnostic-box" class="diagnostic-box hidden"></div>
+    </section>
+
+    <!-- Right Panel: Interactive 3D Cube & Beginner Step-by-Step Guide -->
+    <section class="panel viewer-panel">
+      <div class="panel-header">
+        <h2>2. Interactive 3D Step-by-Step Guide</h2>
+        <span id="solve-meta" class="badge badge-muted">Waiting for scan</span>
+      </div>
+
+      <div class="orientation-tip">
+        <strong>Hold your real cube:</strong>
+        <span class="dot dot-G"></span> <b>Green</b> facing you &nbsp;+&nbsp;
+        <span class="dot dot-W"></span> <b>White</b> on top.
+        <span class="drag-hint">(Drag 3D cube to rotate view)</span>
+      </div>
+
+      <div id="cube-3d-container" class="cube-3d-container"></div>
+
+      <div id="unsolvable-banner" class="unsolvable-banner hidden"></div>
+
+      <div class="instruction-card">
+        <div class="step-row">
+          <span id="step-label" class="step-label">Ready</span>
+          <span id="move-badge" class="move-badge hidden">—</span>
+        </div>
+        <p id="step-description" class="step-description">
+          Scan all 6 sides of your cube (or click "Load Demo Cube") to see animated 3D instructions here.
+        </p>
+      </div>
+
+      <div class="playback-controls">
+        <button id="btn-prev" class="btn btn-secondary" disabled>◀ Prev</button>
+        <button id="btn-replay" class="btn btn-secondary" disabled>↻ Replay Step</button>
+        <button id="btn-play" class="btn btn-primary" disabled>▶ Play</button>
+        <button id="btn-next" class="btn btn-secondary" disabled>Next ▶</button>
+        <label class="speed-control">
+          <span>Speed</span>
+          <input type="range" id="speed-slider" min="0.5" max="2.5" step="0.25" value="1.0" />
+        </label>
+      </div>
+
+      <div id="move-timeline" class="move-timeline"></div>
+    </section>
+  </main>
+
+  <script type="module" src="/app.js"></script>
+</body>
+</html>

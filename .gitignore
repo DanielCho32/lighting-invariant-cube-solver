@@ -1,0 +1,22 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+dist/
+build/
+.venv/
+venv/
+.pytest_cache/
+
+# Datasets & model weights (keep repo lightweight)
+data/
+checkpoints/
+*.pt
+*.pth
+*.npz
+
+# OS / Editor
+.DS_Store
+.vscode/
+.idea/
